@@ -1,9 +1,18 @@
-import re
 import subprocess
 import requests
+import re
+import time
+import hashlib
+
 
 # ============================================================
-# Mini-SIEM Configuration
+# MINI SIEM - SSH LOG PARSER
+# Mac -> SSH -> Kali Linux -> systemd journal
+# ============================================================
+
+
+# ============================================================
+# CONFIGURATION
 # ============================================================
 
 API_URL = "http://127.0.0.1:8000/events"
@@ -11,112 +20,325 @@ API_URL = "http://127.0.0.1:8000/events"
 KALI_USER = "sonika"
 KALI_IP = "192.168.64.2"
 
+SSH_TARGET = f"{KALI_USER}@{KALI_IP}"
+
+POLL_INTERVAL = 5
+
+processed_events = set()
+
 
 # ============================================================
-# Get SSH logs from Kali
+# DISPLAY HEADER
 # ============================================================
 
-def get_kali_ssh_logs():
+def print_header():
 
-    print("\nConnecting to Kali...")
-    print(f"Target: {KALI_USER}@{KALI_IP}")
+    print("=" * 75)
+    print("MINI SIEM - SSH LOG PARSER")
+    print("=" * 75)
 
-    command = [
-        "ssh",
-        f"{KALI_USER}@{KALI_IP}",
-        "sudo",
-        "-n",
-        "journalctl",
-        "-u",
-        "ssh",
-        "--no-pager",
-        "-n",
-        "50"
-    ]
+    print("Log source : Kali Linux systemd journal")
+    print(f"Kali host  : {SSH_TARGET}")
+    print(f"API URL    : {API_URL}")
+
+    print("=" * 75)
+
+
+# ============================================================
+# GET SSH LOGS FROM KALI
+# ============================================================
+
+def get_ssh_logs():
+
+    """
+    Read SSH logs from Kali Linux.
+
+    Mac
+        |
+        | SSH
+        v
+    Kali Linux
+        |
+        | journalctl
+        v
+    SSH logs
+    """
 
     try:
 
         result = subprocess.run(
-            command,
+
+            [
+                "ssh",
+
+                "-o",
+                "BatchMode=yes",
+
+                SSH_TARGET,
+
+                "sudo",
+                "-n",
+                "journalctl",
+
+                "-u",
+                "ssh",
+
+                "--no-pager",
+
+                "-n",
+                "100"
+            ],
+
             capture_output=True,
             text=True,
-            timeout=15
+            timeout=10
         )
 
         if result.returncode != 0:
 
-            print("\n❌ Could not retrieve Kali SSH logs.")
-            print(result.stderr)
+            print("[!] Could not read SSH journal from Kali.")
 
-            return ""
+            if result.stderr.strip():
 
-        print("✅ Successfully retrieved Kali SSH logs.")
+                print(
+                    f"    {result.stderr.strip()}"
+                )
 
-        return result.stdout
+            return []
+
+        return result.stdout.splitlines()
+
 
     except subprocess.TimeoutExpired:
 
-        print("❌ SSH connection timed out.")
+        print("[!] SSH journal request timed out.")
 
-        return ""
+        return []
+
 
     except Exception as e:
 
-        print("❌ SSH error:", e)
-
-        return ""
-
-
-# ============================================================
-# Parse Failed SSH Login Events
-# ============================================================
-
-def parse_logs(log_text):
-
-    events = []
-
-    for line in log_text.splitlines():
-
-        # Only process failed SSH authentication attempts
-        if "Failed password" not in line:
-            continue
-
-        # Example:
-        #
-        # Failed password for invalid user wronguser
-        # from 192.168.64.1 port 49246 ssh2
-        #
-        # OR
-        #
-        # Failed password for sonika
-        # from 192.168.64.1 port 49246 ssh2
-
-        match = re.search(
-            r"Failed password for (?:invalid user )?(\S+) from ([\d.]+)",
-            line
+        print(
+            f"[!] Error reading Kali SSH logs: {e}"
         )
 
-        if not match:
-            continue
-
-        username = match.group(1)
-        source_ip = match.group(2)
-
-        event = {
-            "event_type": "FAILED_LOGIN",
-            "username": username,
-            "source_ip": source_ip,
-            "message": "Failed SSH login detected",
-            "severity": "HIGH"
-        }
-
-        events.append(event)
-
-    return events
+        return []
 
 
 # ============================================================
-# Send Event to FastAPI
+# CREATE UNIQUE EVENT ID
+# ============================================================
+
+def make_event_id(line):
+
+    """
+    Create a unique fingerprint for a journal entry.
+    """
+
+    return hashlib.sha256(
+        line.strip().encode("utf-8")
+    ).hexdigest()
+
+
+# ============================================================
+# PARSE SSH LOG
+# ============================================================
+
+def parse_ssh_line(line):
+
+    """
+    Convert a raw SSH log line into a SIEM event.
+
+    Returns:
+        dict -> security event
+        None -> irrelevant log
+    """
+
+    if not line.strip():
+
+        return None
+
+
+    # ========================================================
+    # IGNORE NORMAL SSH SERVICE MESSAGES
+    # ========================================================
+
+    ignored_patterns = [
+
+        "Server listening on",
+
+        "Started ssh.service",
+
+        "Starting ssh.service",
+
+        "session opened",
+
+        "session closed",
+
+        "Connection closed",
+
+        "Received signal",
+
+        "Stopping ssh.service",
+
+        "Stopped ssh.service",
+
+        "pam_unix(sshd:session)"
+    ]
+
+
+    for pattern in ignored_patterns:
+
+        if pattern.lower() in line.lower():
+
+            return None
+
+
+    # ========================================================
+    # ACCEPTED SSH LOGIN
+    # ========================================================
+
+    accepted_match = re.search(
+
+        r"Accepted\s+"
+        r"(password|publickey|keyboard-interactive)"
+        r"\s+for\s+"
+        r"(\S+)"
+        r"\s+from\s+"
+        r"([\d.]+)",
+
+        line,
+
+        re.IGNORECASE
+    )
+
+
+    # ========================================================
+    # IMPORTANT FIX
+    #
+    # The Mac -> Kali connection uses public-key
+    # authentication.
+    #
+    # Therefore every time the parser connects to Kali,
+    # Kali generates:
+    #
+    # Accepted publickey for sonika from 192.168.64.1
+    #
+    # We DO NOT want those connections to become
+    # SIEM login_success events.
+    # ========================================================
+
+    if accepted_match:
+
+        login_method = accepted_match.group(1).lower()
+
+        if login_method == "publickey":
+
+            return None
+
+
+    # ========================================================
+    # PROCESS REAL SUCCESSFUL LOGIN
+    #
+    # Currently password and keyboard-interactive logins
+    # are treated as successful login events.
+    # ========================================================
+
+    if accepted_match:
+
+        login_method = accepted_match.group(1)
+
+        username = accepted_match.group(2)
+
+        source_ip = accepted_match.group(3)
+
+
+        return {
+
+            "event_type": "login_success",
+
+            "username": username,
+
+            "source_ip": source_ip,
+
+            "message":
+                f"Successful SSH login for "
+                f"{username} from {source_ip}",
+
+            "severity": "low",
+
+            "timestamp": time.strftime(
+                "%Y-%m-%dT%H:%M:%S"
+            )
+        }
+
+
+    # ========================================================
+    # FAILED SSH PASSWORD
+    # ========================================================
+
+    failed_match = re.search(
+
+        r"Failed\s+password\s+for\s+"
+        r"(?:invalid\s+user\s+)?"
+        r"(\S+)"
+        r"\s+from\s+"
+        r"([\d.]+)",
+
+        line,
+
+        re.IGNORECASE
+    )
+
+
+    if failed_match:
+
+        username = failed_match.group(1)
+
+        source_ip = failed_match.group(2)
+
+
+        return {
+
+            "event_type": "login_failed",
+
+            "username": username,
+
+            "source_ip": source_ip,
+
+            "message":
+                f"Failed SSH login for "
+                f"{username} from {source_ip}",
+
+            "severity": "high",
+
+            "timestamp": time.strftime(
+                "%Y-%m-%dT%H:%M:%S"
+            )
+        }
+
+
+    # ========================================================
+    # AUTHENTICATION FAILURE
+    #
+    # Do not create another event for this because it usually
+    # accompanies the failed password message.
+    # ========================================================
+
+    if "authentication failure" in line.lower():
+
+        return None
+
+
+    # ========================================================
+    # IGNORE EVERYTHING ELSE
+    # ========================================================
+
+    return None
+
+
+# ============================================================
+# SEND EVENT TO FASTAPI
 # ============================================================
 
 def send_event(event):
@@ -124,78 +346,339 @@ def send_event(event):
     try:
 
         response = requests.post(
+
             API_URL,
+
             json=event,
+
             timeout=5
         )
 
+
+        # ====================================================
+        # SUCCESS
+        # ====================================================
+
         if response.status_code in [200, 201]:
 
-            print("\n✅ Event sent successfully:")
-            print(event)
+            print(
 
-        else:
+                f"[+] "
+                f"{event['severity'].upper():6} | "
+                f"{event['event_type']:15} | "
+                f"{event['username']:12} | "
+                f"{event['source_ip']:15} | "
+                f"{event['message']}"
+            )
 
-            print("\n❌ Failed to send event:")
-            print(response.status_code)
-            print(response.text)
+            return True
+
+
+        # ====================================================
+        # API ERROR
+        # ====================================================
+
+        print(
+
+            f"[!] API error "
+            f"{response.status_code}: "
+            f"{response.text}"
+        )
+
+        return False
+
 
     except requests.exceptions.ConnectionError:
 
-        print("\n❌ Could not connect to Mini-SIEM API.")
-        print("Make sure FastAPI is running on:")
-        print(API_URL)
+        print()
+
+        print(
+            "[!] Cannot connect to Mini SIEM API."
+        )
+
+        print(
+            f"    Make sure FastAPI is running at:"
+        )
+
+        print(
+            f"    {API_URL}"
+        )
+
+        print()
+
+        return False
+
+
+    except requests.exceptions.Timeout:
+
+        print(
+            "[!] FastAPI request timed out."
+        )
+
+        return False
+
 
     except Exception as e:
 
-        print("\n❌ API error:", e)
+        print(
+            f"[!] Error sending event: {e}"
+        )
+
+        return False
 
 
 # ============================================================
-# Main
+# PROCESS LOGS
+# ============================================================
+
+def process_logs():
+
+    logs = get_ssh_logs()
+
+
+    if not logs:
+
+        return
+
+
+    for line in logs:
+
+        event_id = make_event_id(line)
+
+
+        # ----------------------------------------------------
+        # Already processed?
+        # ----------------------------------------------------
+
+        if event_id in processed_events:
+
+            continue
+
+
+        # ----------------------------------------------------
+        # Parse log
+        # ----------------------------------------------------
+
+        event = parse_ssh_line(line)
+
+
+        # ----------------------------------------------------
+        # Mark as processed
+        # ----------------------------------------------------
+
+        processed_events.add(event_id)
+
+
+        # ----------------------------------------------------
+        # Ignore irrelevant logs
+        # ----------------------------------------------------
+
+        if event is None:
+
+            continue
+
+
+        # ----------------------------------------------------
+        # Send event
+        # ----------------------------------------------------
+
+        send_event(event)
+
+
+# ============================================================
+# INITIALIZE OLD LOGS
+# ============================================================
+
+def initialize_processed_events():
+
+    """
+    Ignore existing journal entries when parser starts.
+
+    Only new SSH activity after startup will be processed.
+    """
+
+    print()
+
+    print(
+        "[*] Checking current Kali SSH journal..."
+    )
+
+
+    logs = get_ssh_logs()
+
+
+    if not logs:
+
+        print(
+            "[!] Could not load existing SSH logs."
+        )
+
+        return False
+
+
+    for line in logs:
+
+        if line.strip():
+
+            processed_events.add(
+                make_event_id(line)
+            )
+
+
+    print(
+
+        f"[*] Ignored "
+        f"{len(processed_events)} existing journal entries."
+    )
+
+
+    print(
+        "[*] Parser will monitor NEW SSH events only."
+    )
+
+
+    return True
+
+
+# ============================================================
+# TEST KALI CONNECTION
+# ============================================================
+
+def test_kali_connection():
+
+    print()
+
+    print(
+        "[*] Testing connection to Kali..."
+    )
+
+
+    logs = get_ssh_logs()
+
+
+    if logs:
+
+        print(
+            "[+] Successfully connected to Kali."
+        )
+
+        print(
+            "[+] SSH journal is accessible."
+        )
+
+        return True
+
+
+    print(
+        "[!] Could not access Kali SSH journal."
+    )
+
+    return False
+
+
+# ============================================================
+# MAIN MONITORING LOOP
+# ============================================================
+
+def main():
+
+    # --------------------------------------------------------
+    # Header
+    # --------------------------------------------------------
+
+    print_header()
+
+
+    # --------------------------------------------------------
+    # Test Kali connection
+    # --------------------------------------------------------
+
+    if not test_kali_connection():
+
+        print()
+
+        print(
+            "[!] SSH monitoring cannot start safely."
+        )
+
+        return
+
+
+    # --------------------------------------------------------
+    # Initialize existing logs
+    # --------------------------------------------------------
+
+    if not initialize_processed_events():
+
+        print()
+
+        print(
+            "[!] Could not initialize SSH monitoring."
+        )
+
+        return
+
+
+    # --------------------------------------------------------
+    # Start monitoring
+    # --------------------------------------------------------
+
+    print()
+
+    print(
+        "[*] Monitoring SSH authentication events..."
+    )
+
+    print(
+        "[*] Successful password logins = LOW"
+    )
+
+    print(
+        "[*] Failed password logins     = HIGH"
+    )
+
+    print(
+        f"[*] Poll interval              = "
+        f"{POLL_INTERVAL} seconds"
+    )
+
+    print(
+        "[*] Press Ctrl+C to stop."
+    )
+
+    print()
+
+
+    # --------------------------------------------------------
+    # Continuous monitoring
+    # --------------------------------------------------------
+
+    try:
+
+        while True:
+
+            process_logs()
+
+            time.sleep(POLL_INTERVAL)
+
+
+    except KeyboardInterrupt:
+
+        print()
+
+        print("=" * 75)
+
+        print(
+            "SSH monitoring stopped."
+        )
+
+        print("=" * 75)
+
+
+# ============================================================
+# RUN
 # ============================================================
 
 if __name__ == "__main__":
 
-    print("\n" + "=" * 50)
-    print("       Mini-SIEM Linux SSH Log Monitor")
-    print("=" * 50)
-
-    # --------------------------------------------------------
-    # Get logs from Kali
-    # --------------------------------------------------------
-
-    log_text = get_kali_ssh_logs()
-
-    if not log_text:
-
-        print("\n⚠️ No SSH logs retrieved.")
-        exit()
-
-    # --------------------------------------------------------
-    # Parse logs
-    # --------------------------------------------------------
-
-    events = parse_logs(log_text)
-
-    print(f"\n🔎 Detected {len(events)} failed SSH login(s).\n")
-
-    # --------------------------------------------------------
-    # Send events to FastAPI
-    # --------------------------------------------------------
-
-    if not events:
-
-        print("✅ No failed SSH login attempts detected.")
-
-    else:
-
-        for event in events:
-
-            print("Detected:", event)
-
-            send_event(event)
-
-    print("\n" + "=" * 50)
-    print("Monitoring cycle completed.")
-    print("=" * 50)
+    main()
