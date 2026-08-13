@@ -1,0 +1,9 @@
+Aug 12 21:12:13 kali systemd[1]: Starting ssh.service - OpenBSD Secure Shell server...
+Aug 12 21:12:14 kali sshd[4169]: Server listening on 0.0.0.0 port 22.
+Aug 12 21:12:14 kali sshd[4169]: Server listening on :: port 22.
+Aug 12 21:12:14 kali systemd[1]: Started ssh.service - OpenBSD Secure Shell server.
+Aug 12 21:15:09 kali sshd-session[5563]: Accepted password for sonika from 192.168.64.2 port 36234 ssh2
+Aug 12 21:15:09 kali sshd-session[5563]: pam_unix(sshd:session): session opened for user sonika(uid=1000) by sonika(uid=0)
+Aug 12 21:15:57 kali sshd-session[6075]: pam_unix(sshd:auth): authentication failure; logname= uid=0 euid=0 tty=ssh ruser= rhost=192.168.64.2  user=sonika
+Aug 12 21:15:59 kali sshd-session[6075]: Failed password for sonika from 192.168.64.2 port 45798 ssh2
+Aug 12 21:16:24 kali sshd-session[6075]: Connection closed by authenticating user sonika 192.168.64.2 port 45798 [preauth]

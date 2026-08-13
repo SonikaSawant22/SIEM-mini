@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Mini SIEM Dashboard</title>
+
+    <link rel="stylesheet" href="css/style.css">
+</head>
+
+<body>
+
+    <!-- SIDEBAR -->
+    <aside class="sidebar">
+
+        <div class="logo">
+            🛡️
+            <span>Mini SIEM</span>
+        </div>
+
+        <nav>
+            <a href="#" class="active">
+                <span>▣</span>
+                Dashboard
+            </a>
+
+            <a href="#events">
+                <span>◉</span>
+                Security Events
+            </a>
+
+            <a href="#alerts">
+                <span>⚠</span>
+                Alerts
+            </a>
+        </nav>
+
+        <div class="sidebar-bottom">
+            <span class="status-dot"></span>
+            System Online
+        </div>
+
+    </aside>
+
+
+    <!-- MAIN CONTENT -->
+    <main class="main">
+
+        <!-- TOP BAR -->
+        <header class="topbar">
+
+            <div>
+                <h1>Security Dashboard</h1>
+                <p>Monitor and analyze security events</p>
+            </div>
+
+            <div class="system-status">
+                <span class="status-dot"></span>
+                API Online
+            </div>
+
+        </header>
+
+
+        <!-- STAT CARDS -->
+        <section class="stats">
+
+            <div class="stat-card">
+                <div class="stat-icon blue">◉</div>
+
+                <div>
+                    <p>Total Events</p>
+                    <h2 id="total-events">0</h2>
+                </div>
+            </div>
+
+
+            <div class="stat-card">
+                <div class="stat-icon orange">⚠</div>
+
+                <div>
+                    <p>Failed Logins</p>
+                    <h2 id="failed-logins">0</h2>
+                </div>
+            </div>
+
+
+            <div class="stat-card">
+                <div class="stat-icon red">!</div>
+
+                <div>
+                    <p>High Severity</p>
+                    <h2 id="high-severity">0</h2>
+                </div>
+            </div>
+
+
+            <div class="stat-card">
+                <div class="stat-icon green">✓</div>
+
+                <div>
+                    <p>System Status</p>
+                    <h2 class="online">ONLINE</h2>
+                </div>
+            </div>
+
+        </section>
+
+
+        <!-- ALERT SECTION -->
+        <section class="panel" id="alerts">
+
+            <div class="panel-header">
+
+                <div>
+                    <h2>🚨 Security Alerts</h2>
+                    <p>Potential threats detected by the SIEM</p>
+                </div>
+
+                <span class="badge" id="alert-count">
+                    0 Alerts
+                </span>
+
+            </div>
+
+            <div id="alerts-container">
+
+                <div class="empty-state">
+                    No security alerts detected.
+                </div>
+
+            </div>
+
+        </section>
+
+
+        <!-- EVENTS SECTION -->
+        <section class="panel" id="events">
+
+            <div class="panel-header">
+
+                <div>
+                    <h2>📋 Recent Security Events</h2>
+                    <p>Latest events collected by the system</p>
+                </div>
+
+                <button onclick="loadDashboard()">
+                    ↻ Refresh
+                </button>
+
+            </div>
+
+
+            <div class="table-container">
+
+                <table>
+
+                    <thead>
+
+                        <tr>
+                            <th>ID</th>
+                            <th>Event Type</th>
+                            <th>Username</th>
+                            <th>Source IP</th>
+                            <th>Message</th>
+                            <th>Severity</th>
+                            <th>Timestamp</th>
+                        </tr>
+
+                    </thead>
+
+                    <tbody id="events-table">
+
+                        <tr>
+                            <td colspan="7" class="loading">
+                                Loading security events...
+                            </td>
+                        </tr>
+
+                    </tbody>
+
+                </table>
+
+            </div>
+
+        </section>
+
+
+        <!-- FOOTER -->
+        <footer>
+
+            <span>Mini SIEM</span>
+
+            <span>
+                Security Monitoring System
+            </span>
+
+        </footer>
+
+    </main>
+
+
+    <script src="js/dashboard.js"></script>
+
+</body>
+</html>
