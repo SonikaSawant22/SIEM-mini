@@ -1,8 +1,15 @@
-const API_URL = "http://127.0.0.1:8000";
+// =====================================================
+// MINI SIEM DASHBOARD
+// =====================================================
+
+const API_URL = window.location.origin;
+
+let sourceIPChart = null;
+let severityChart = null;
 
 
 // =====================================================
-// LOAD DASHBOARD DATA
+// LOAD DASHBOARD
 // =====================================================
 
 async function loadDashboard() {
@@ -14,65 +21,86 @@ async function loadDashboard() {
             fetch(`${API_URL}/alerts`)
         ]);
 
-
-        // Check events response
-
         if (!eventsResponse.ok) {
-            throw new Error(
-                `Events API failed: ${eventsResponse.status}`
-            );
+            throw new Error("Events API failed");
         }
-
-
-        // Check alerts response
 
         if (!alertsResponse.ok) {
-            throw new Error(
-                `Alerts API failed: ${alertsResponse.status}`
-            );
+            throw new Error("Alerts API failed");
         }
 
+        const events = await eventsResponse.json();
+        const alerts = await alertsResponse.json();
 
-        const eventsData = await eventsResponse.json();
-        const alertsData = await alertsResponse.json();
-
-
-        console.log("Events API response:", eventsData);
-        console.log("Alerts API response:", alertsData);
+        console.log("Events:", events);
+        console.log("Alerts:", alerts);
 
 
-        // =================================================
-        // IMPORTANT
-        // Handle both:
-        //
-        // [ {...}, {...} ]
-        //
-        // AND
-        //
-        // { total_events: 4, events: [...] }
-        // =================================================
+        // ---------------------------------------------
+        // TOTAL EVENTS
+        // ---------------------------------------------
 
-        const events = normalizeEvents(eventsData);
-        const alerts = normalizeAlerts(alertsData);
+        document.getElementById("totalEvents").textContent =
+            events.length;
 
 
-        console.log("Normalized events:", events);
-        console.log("Normalized alerts:", alerts);
+        // ---------------------------------------------
+        // HIGH SEVERITY
+        // ---------------------------------------------
+
+        const highSeverity = events.filter(event =>
+            String(event.severity || "").toUpperCase() === "HIGH"
+        ).length;
+
+        document.getElementById("highSeverity").textContent =
+            highSeverity;
 
 
-        // Update everything
+        // ---------------------------------------------
+        // FAILED LOGINS
+        // ---------------------------------------------
 
-        updateStats(events, alerts);
+        const failedLogins = events.filter(event =>
+            String(event.event_type || "").toUpperCase() === "FAILED_LOGIN"
+        ).length;
 
-        displayEvents(events);
+        document.getElementById("failedLogins").textContent =
+            failedLogins;
 
-        displayAlerts(alerts);
 
-        displayAllEvents(events);
+        // ---------------------------------------------
+        // ACTIVE ALERTS
+        // ---------------------------------------------
 
-        displayAllAlerts(alerts);
+        document.getElementById("activeAlerts").textContent =
+            alerts.length;
 
-        displayNetworkActivity(events);
+
+        // ---------------------------------------------
+        // EVENTS TABLE
+        // ---------------------------------------------
+
+        renderEvents(events);
+
+
+        // ---------------------------------------------
+        // ALERTS
+        // ---------------------------------------------
+
+        renderAlerts(alerts);
+
+
+        // ---------------------------------------------
+        // CHARTS
+        // ---------------------------------------------
+
+        renderSourceIPChart(events);
+
+        renderSeverityChart(events);
+
+
+        document.getElementById("eventsStatus").textContent =
+            "Live";
 
     }
 
@@ -80,759 +108,361 @@ async function loadDashboard() {
 
         console.error("Dashboard error:", error);
 
-
-        // Dashboard events
-
-        const eventsTable =
-            document.getElementById("eventsTable");
-
-        if (eventsTable) {
-
-            eventsTable.innerHTML =
-                `<tr>
-                    <td colspan="5">
-                        Unable to load security events
-                    </td>
-                </tr>`;
-        }
-
-
-        // Dashboard alerts
-
-        const alertsList =
-            document.getElementById("alertsList");
-
-        if (alertsList) {
-
-            alertsList.innerHTML =
-                `<p>Unable to load alerts</p>`;
-        }
-
-
-        // All events
-
-        const allEventsTable =
-            document.getElementById("allEventsTable");
-
-        if (allEventsTable) {
-
-            allEventsTable.innerHTML =
-                `<tr>
-                    <td colspan="6">
-                        Unable to load security events
-                    </td>
-                </tr>`;
-        }
-
-
-        // All alerts
-
-        const allAlertsList =
-            document.getElementById("allAlertsList");
-
-        if (allAlertsList) {
-
-            allAlertsList.innerHTML =
-                `<p>Unable to load alerts</p>`;
-        }
-
+        document.getElementById("eventsStatus").textContent =
+            "Connection Error";
     }
-
 }
 
 
-
 // =====================================================
-// NORMALIZE EVENTS
-// =====================================================
-
-function normalizeEvents(data) {
-
-    if (Array.isArray(data)) {
-        return data;
-    }
-
-
-    if (data && Array.isArray(data.events)) {
-        return data.events;
-    }
-
-
-    if (data && Array.isArray(data.data)) {
-        return data.data;
-    }
-
-
-    return [];
-
-}
-
-
-
-// =====================================================
-// NORMALIZE ALERTS
+// EVENTS TABLE
 // =====================================================
 
-function normalizeAlerts(data) {
+function renderEvents(events) {
 
-    if (Array.isArray(data)) {
-        return data;
-    }
+    const table = document.getElementById("eventsTable");
 
+    if (!events || events.length === 0) {
 
-    if (data && Array.isArray(data.alerts)) {
-        return data.alerts;
-    }
-
-
-    if (data && Array.isArray(data.data)) {
-        return data.data;
-    }
-
-
-    return [];
-
-}
-
-
-
-// =====================================================
-// UPDATE DASHBOARD STATISTICS
-// =====================================================
-
-function updateStats(events, alerts) {
-
-
-    const totalEvents =
-        events.length;
-
-
-    const highSeverity =
-        events.filter(event =>
-            String(event.severity || "").toUpperCase() === "HIGH"
-        ).length;
-
-
-    const failedLogins =
-        events.filter(event => {
-
-            const type =
-                String(event.event_type || "").toUpperCase();
-
-            return (
-                type === "FAILED_LOGIN" ||
-                type === "SSH_LOGIN_FAILED"
-            );
-
-        }).length;
-
-
-    const activeAlerts =
-        alerts.length;
-
-
-    // Update HTML
-
-    document.getElementById("totalEvents").textContent =
-        totalEvents;
-
-    document.getElementById("highSeverity").textContent =
-        highSeverity;
-
-    document.getElementById("failedLogins").textContent =
-        failedLogins;
-
-    document.getElementById("activeAlerts").textContent =
-        activeAlerts;
-
-}
-
-
-
-// =====================================================
-// DISPLAY RECENT EVENTS
-// =====================================================
-
-function displayEvents(events) {
-
-
-    const table =
-        document.getElementById("eventsTable");
-
-
-    if (!table) {
-        return;
-    }
-
-
-    if (events.length === 0) {
-
-        table.innerHTML =
-            `<tr>
-                <td colspan="5">
+        table.innerHTML = `
+            <tr>
+                <td colspan="5" class="empty-state">
                     No security events found
                 </td>
-            </tr>`;
-
-        return;
-    }
-
-
-    table.innerHTML = "";
-
-
-    // Show newest first
-
-    events
-        .slice()
-        .reverse()
-        .forEach(event => {
-
-
-            const row =
-                document.createElement("tr");
-
-
-            const severity =
-                String(event.severity || "").toLowerCase();
-
-
-            row.innerHTML = `
-
-                <td>
-                    ${escapeHTML(event.event_type || "-")}
-                </td>
-
-                <td>
-                    ${escapeHTML(event.username || "-")}
-                </td>
-
-                <td>
-                    ${escapeHTML(event.source_ip || "-")}
-                </td>
-
-                <td>
-                    ${escapeHTML(event.message || "-")}
-                </td>
-
-                <td>
-
-                    <span class="severity ${severity}">
-
-                        ${escapeHTML(event.severity || "-")}
-
-                    </span>
-
-                </td>
-
-            `;
-
-
-            table.appendChild(row);
-
-        });
-
-}
-
-
-
-// =====================================================
-// DISPLAY ALL EVENTS
-// =====================================================
-
-function displayAllEvents(events) {
-
-
-    const table =
-        document.getElementById("allEventsTable");
-
-
-    if (!table) {
-        return;
-    }
-
-
-    if (events.length === 0) {
-
-        table.innerHTML =
-            `<tr>
-                <td colspan="6">
-                    No security events found
-                </td>
-            </tr>`;
-
-        return;
-    }
-
-
-    table.innerHTML = "";
-
-
-    events
-        .slice()
-        .reverse()
-        .forEach(event => {
-
-
-            const row =
-                document.createElement("tr");
-
-
-            const severity =
-                String(event.severity || "").toLowerCase();
-
-
-            row.innerHTML = `
-
-                <td>
-                    ${escapeHTML(event.event_type || "-")}
-                </td>
-
-                <td>
-                    ${escapeHTML(event.username || "-")}
-                </td>
-
-                <td>
-                    ${escapeHTML(event.source_ip || "-")}
-                </td>
-
-                <td>
-                    ${escapeHTML(event.message || "-")}
-                </td>
-
-                <td>
-
-                    <span class="severity ${severity}">
-                        ${escapeHTML(event.severity || "-")}
-                    </span>
-
-                </td>
-
-                <td>
-                    ${formatTimestamp(event.timestamp)}
-                </td>
-
-            `;
-
-
-            table.appendChild(row);
-
-        });
-
-}
-
-
-
-// =====================================================
-// DISPLAY DASHBOARD ALERTS
-// =====================================================
-
-function displayAlerts(alerts) {
-
-
-    const container =
-        document.getElementById("alertsList");
-
-
-    if (!container) {
-        return;
-    }
-
-
-    if (alerts.length === 0) {
-
-        container.innerHTML =
-            `<p class="no-alerts">
-                No active security alerts
-            </p>`;
-
-        return;
-    }
-
-
-    container.innerHTML = "";
-
-
-    alerts.forEach(alert => {
-
-
-        const alertBox =
-            document.createElement("div");
-
-
-        alertBox.className =
-            "alert-item";
-
-
-        alertBox.innerHTML = `
-
-            <strong>
-                🚨 ${escapeHTML(
-                    alert.alert ||
-                    alert.message ||
-                    "Security Alert"
-                )}
-            </strong>
-
-            <p>
-                Source IP:
-                <b>
-                    ${escapeHTML(alert.source_ip || "-")}
-                </b>
-            </p>
-
-            <p>
-                Failed attempts:
-                <b>
-                    ${escapeHTML(
-                        String(alert.failed_attempts ?? "-")
-                    )}
-                </b>
-            </p>
-
-            <span class="severity high">
-
-                ${escapeHTML(
-                    alert.severity || "HIGH"
-                )}
-
-            </span>
-
+            </tr>
         `;
 
+        return;
+    }
 
-        container.appendChild(alertBox);
+
+    table.innerHTML = events
+        .slice(0, 10)
+        .map(event => {
+
+            const severity =
+                String(event.severity || "LOW").toUpperCase();
+
+            let severityClass = "severity-low";
+
+            if (severity === "HIGH") {
+                severityClass = "severity-high";
+            }
+            else if (severity === "MEDIUM") {
+                severityClass = "severity-medium";
+            }
+
+            return `
+                <tr>
+
+                    <td>
+                        ${escapeHTML(event.event_type || "-")}
+                    </td>
+
+                    <td>
+                        ${escapeHTML(event.username || "-")}
+                    </td>
+
+                    <td>
+                        ${escapeHTML(event.source_ip || "-")}
+                    </td>
+
+                    <td>
+                        ${escapeHTML(event.message || "-")}
+                    </td>
+
+                    <td class="${severityClass}">
+                        ${escapeHTML(severity)}
+                    </td>
+
+                </tr>
+            `;
+
+        })
+        .join("");
+}
+
+
+// =====================================================
+// ALERTS
+// =====================================================
+
+function renderAlerts(alerts) {
+
+    const container =
+        document.getElementById("alertsContainer");
+
+
+    if (!alerts || alerts.length === 0) {
+
+        container.innerHTML = `
+            <div class="empty-state">
+                No active security alerts
+            </div>
+        `;
+
+        return;
+    }
+
+
+    container.innerHTML = alerts
+        .map(alert => {
+
+            return `
+                <div class="alert-card">
+
+                    <h3>
+                        🚨 ${escapeHTML(alert.alert || "Security Alert")}
+                    </h3>
+
+                    <div class="alert-details">
+
+                        <span>
+                            IP:
+                            ${escapeHTML(alert.source_ip || "-")}
+                        </span>
+
+                        <span>
+                            Attempts:
+                            ${escapeHTML(
+                                String(alert.failed_attempts || 0)
+                            )}
+                        </span>
+
+                        <span>
+                            Severity:
+                            ${escapeHTML(alert.severity || "HIGH")}
+                        </span>
+
+                    </div>
+
+                </div>
+            `;
+
+        })
+        .join("");
+}
+
+
+// =====================================================
+// SOURCE IP CHART
+// =====================================================
+
+function renderSourceIPChart(events) {
+
+    const counts = {};
+
+    events.forEach(event => {
+
+        const ip = event.source_ip || "Unknown";
+
+        counts[ip] = (counts[ip] || 0) + 1;
 
     });
 
-}
+
+    const labels = Object.keys(counts);
+
+    const values = Object.values(counts);
 
 
-
-// =====================================================
-// DISPLAY ALL ALERTS
-// =====================================================
-
-function displayAllAlerts(alerts) {
+    const canvas =
+        document.getElementById("sourceIPChart");
 
 
-    const container =
-        document.getElementById("allAlertsList");
-
-
-    if (!container) {
+    if (!canvas) {
         return;
     }
 
 
-    if (alerts.length === 0) {
-
-        container.innerHTML =
-            `<p class="no-alerts">
-                No active security alerts
-            </p>`;
-
-        return;
+    if (sourceIPChart) {
+        sourceIPChart.destroy();
     }
 
 
-    container.innerHTML = "";
+    sourceIPChart = new Chart(canvas, {
 
+        type: "bar",
 
-    alerts.forEach(alert => {
+        data: {
 
+            labels: labels,
 
-        const alertBox =
-            document.createElement("div");
+            datasets: [
 
+                {
+                    label: "Events",
 
-        alertBox.className =
-            "alert-item";
+                    data: values,
 
+                    backgroundColor: "#3b82f6",
 
-        alertBox.innerHTML = `
+                    borderColor: "#60a5fa",
 
-            <strong>
-                🚨 ${escapeHTML(
-                    alert.alert ||
-                    alert.message ||
-                    "Security Alert"
-                )}
-            </strong>
+                    borderWidth: 1
+                }
 
-            <p>
-                Source IP:
-                <b>
-                    ${escapeHTML(alert.source_ip || "-")}
-                </b>
-            </p>
+            ]
 
-            <p>
-                Failed attempts:
-                <b>
-                    ${escapeHTML(
-                        String(alert.failed_attempts ?? "-")
-                    )}
-                </b>
-            </p>
+        },
 
-            <p>
-                Severity:
-                <b>
-                    ${escapeHTML(alert.severity || "HIGH")}
-                </b>
-            </p>
+        options: {
 
-        `;
+            responsive: true,
 
+            maintainAspectRatio: false,
 
-        container.appendChild(alertBox);
+            plugins: {
+
+                legend: {
+                    labels: {
+                        color: "#9ca3af"
+                    }
+                }
+
+            },
+
+            scales: {
+
+                x: {
+                    ticks: {
+                        color: "#9ca3af"
+                    },
+
+                    grid: {
+                        color: "#1f2937"
+                    }
+                },
+
+                y: {
+
+                    beginAtZero: true,
+
+                    ticks: {
+                        color: "#9ca3af"
+                    },
+
+                    grid: {
+                        color: "#1f2937"
+                    }
+
+                }
+
+            }
+
+        }
 
     });
-
 }
 
 
-
 // =====================================================
-// NETWORK ACTIVITY
+// SEVERITY CHART
 // =====================================================
 
-function displayNetworkActivity(events) {
+function renderSeverityChart(events) {
 
-
-    const container =
-        document.getElementById("networkList");
-
-
-    if (!container) {
-        return;
-    }
-
-
-    if (events.length === 0) {
-
-        container.innerHTML =
-            `<p>No network activity found.</p>`;
-
-        return;
-    }
-
-
-    // Count events per IP
-
-    const ipMap = {};
+    let high = 0;
+    let medium = 0;
+    let low = 0;
 
 
     events.forEach(event => {
 
-        const ip =
-            event.source_ip || "Unknown";
+        const severity =
+            String(event.severity || "LOW").toUpperCase();
 
 
-        if (!ipMap[ip]) {
-
-            ipMap[ip] = {
-                count: 0,
-                high: 0
-            };
-
+        if (severity === "HIGH") {
+            high++;
         }
-
-
-        ipMap[ip].count++;
-
-
-        if (
-            String(event.severity || "").toUpperCase()
-            === "HIGH"
-        ) {
-
-            ipMap[ip].high++;
-
+        else if (severity === "MEDIUM") {
+            medium++;
+        }
+        else {
+            low++;
         }
 
     });
 
 
-    container.innerHTML = "";
+    const canvas =
+        document.getElementById("severityChart");
 
 
-    Object.entries(ipMap).forEach(
-        ([ip, data]) => {
+    if (!canvas) {
+        return;
+    }
 
 
-            const card =
-                document.createElement("div");
+    if (severityChart) {
+        severityChart.destroy();
+    }
 
 
-            card.className =
-                "network-card";
+    severityChart = new Chart(canvas, {
 
+        type: "doughnut",
 
-            card.innerHTML = `
+        data: {
 
-                <h3>
-                    🌐 ${escapeHTML(ip)}
-                </h3>
+            labels: [
+                "High",
+                "Medium",
+                "Low"
+            ],
 
-                <p>
-                    Total Events:
-                    <b>${data.count}</b>
-                </p>
+            datasets: [
 
-                <p>
-                    High Severity:
-                    <b>${data.high}</b>
-                </p>
+                {
+                    data: [
+                        high,
+                        medium,
+                        low
+                    ],
 
-            `;
+                    backgroundColor: [
+                        "#ef4444",
+                        "#f59e0b",
+                        "#10b981"
+                    ],
 
+                    borderWidth: 0
+                }
 
-            container.appendChild(card);
+            ]
+
+        },
+
+        options: {
+
+            responsive: true,
+
+            maintainAspectRatio: false,
+
+            plugins: {
+
+                legend: {
+
+                    position: "bottom",
+
+                    labels: {
+                        color: "#9ca3af",
+                        padding: 20
+                    }
+
+                }
+
+            }
 
         }
-    );
-
-}
-
-
-
-// =====================================================
-// NAVIGATION
-// =====================================================
-
-function showPage(pageName) {
-
-
-    // Hide all pages
-
-    document.querySelectorAll(".page")
-        .forEach(page => {
-
-            page.classList.remove("active");
-
-        });
-
-
-    // Remove active from navigation
-
-    document.querySelectorAll(".nav-item")
-        .forEach(item => {
-
-            item.classList.remove("active");
-
-        });
-
-
-    // Show selected page
-
-    const selectedPage =
-        document.getElementById(
-            pageName + "Page"
-        );
-
-
-    if (selectedPage) {
-
-        selectedPage.classList.add("active");
-
-    }
-
-
-    // Active sidebar item
-
-    const selectedNav =
-        document.querySelector(
-            `.nav-item[data-page="${pageName}"]`
-        );
-
-
-    if (selectedNav) {
-
-        selectedNav.classList.add("active");
-
-    }
-
-
-    // Update heading
-
-    const title =
-        document.getElementById("pageTitle");
-
-    const description =
-        document.getElementById("pageDescription");
-
-
-    if (pageName === "dashboard") {
-
-        title.textContent =
-            "Security Dashboard";
-
-        description.textContent =
-            "Real-time security monitoring";
-
-    }
-
-    else if (pageName === "alerts") {
-
-        title.textContent =
-            "Security Alerts";
-
-        description.textContent =
-            "Monitor detected security threats";
-
-    }
-
-    else if (pageName === "events") {
-
-        title.textContent =
-            "Security Events";
-
-        description.textContent =
-            "View all recorded security events";
-
-    }
-
-    else if (pageName === "network") {
-
-        title.textContent =
-            "Network Activity";
-
-        description.textContent =
-            "Monitor network source activity";
-
-    }
-
-}
-
-
-
-// =====================================================
-// SIDEBAR BUTTON EVENTS
-// =====================================================
-
-document.querySelectorAll(".nav-item")
-    .forEach(item => {
-
-
-        item.addEventListener("click", function() {
-
-
-            const page =
-                this.getAttribute("data-page");
-
-
-            showPage(page);
-
-        });
 
     });
-
+}
 
 
 // =====================================================
-// HTML SECURITY FUNCTION
+// HTML ESCAPE
 // =====================================================
 
 function escapeHTML(value) {
@@ -843,38 +473,16 @@ function escapeHTML(value) {
         .replace(/>/g, "&gt;")
         .replace(/"/g, "&quot;")
         .replace(/'/g, "&#039;");
-
 }
 
 
-
 // =====================================================
-// TIMESTAMP FORMATTER
+// REFRESH BUTTON
 // =====================================================
 
-function formatTimestamp(timestamp) {
-
-
-    if (!timestamp) {
-        return "-";
-    }
-
-
-    try {
-
-        return new Date(timestamp)
-            .toLocaleString();
-
-    }
-
-    catch {
-
-        return timestamp;
-
-    }
-
-}
-
+document
+    .getElementById("refreshBtn")
+    .addEventListener("click", loadDashboard);
 
 
 // =====================================================
@@ -884,9 +492,8 @@ function formatTimestamp(timestamp) {
 loadDashboard();
 
 
-
 // =====================================================
-// AUTO REFRESH EVERY 5 SECONDS
+// AUTO REFRESH EVERY 10 SECONDS
 // =====================================================
 
-setInterval(loadDashboard, 5000);
+setInterval(loadDashboard, 10000);
