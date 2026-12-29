@@ -1,9 +1,10 @@
 
-from fastapi import FastAPI, Depends
+from fastapi import FastAPI, Depends, HTTPException
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 from pathlib import Path
+from datetime import datetime
 
 from database import engine, get_db
 from models import Base, SecurityEvent
@@ -113,6 +114,16 @@ def normalize_event_type(event_type: str | None) -> str | None:
     return aliases.get(normalized, normalized)
 
 
+def parse_timestamp(value) -> datetime | None:
+    if not value:
+        return None
+
+    try:
+        return datetime.fromisoformat(str(value).replace("Z", ""))
+    except ValueError:
+        return None
+
+
 @app.post("/events")
 def create_event(
     event: dict,
@@ -120,12 +131,16 @@ def create_event(
 ):
 
     new_event = SecurityEvent(
-        event_type=normalize_event_type(event.get("event_type")),
+        event_type=normalize_event_type(event.get("event_type")) or "SECURITY_EVENT",
         username=event.get("username"),
         source_ip=event.get("source_ip"),
-        message=event.get("message"),
+        message=event.get("message") or "",
         severity=str(event.get("severity", "LOW")).upper()
     )
+
+    parsed_ts = parse_timestamp(event.get("timestamp"))
+    if parsed_ts is not None:
+        new_event.timestamp = parsed_ts
 
     db.add(new_event)
     db.commit()
@@ -135,6 +150,38 @@ def create_event(
         "message": "Security event saved",
         "event_id": new_event.id
     }
+
+
+@app.delete("/events/{event_id}")
+def delete_event(
+    event_id: int,
+    db: Session = Depends(get_db)
+):
+
+    event = (
+        db.query(SecurityEvent)
+        .filter(SecurityEvent.id == event_id)
+        .first()
+    )
+
+    if event is None:
+        raise HTTPException(status_code=404, detail="Event not found")
+
+    db.delete(event)
+    db.commit()
+
+    return {"message": "Event deleted", "event_id": event_id}
+
+
+@app.delete("/events")
+def clear_events(
+    db: Session = Depends(get_db)
+):
+
+    deleted = db.query(SecurityEvent).delete()
+    db.commit()
+
+    return {"message": "All events cleared", "deleted": deleted}
 
 
 # ============================================================
@@ -163,8 +210,9 @@ def get_alerts(
 
     alerts = []
 
-    # Count failed login attempts by IP
+    # Group failed login attempts by source IP
     ip_counts = {}
+    ip_usernames = {}
 
     for event in failed_events:
 
@@ -173,17 +221,51 @@ def get_alerts(
         if ip:
             ip_counts[ip] = ip_counts.get(ip, 0) + 1
 
-    # Detect possible brute-force attacks
+            if event.username:
+                ip_usernames.setdefault(ip, set()).add(event.username)
+
+    success_ips = {
+        event.source_ip
+        for event in events
+        if normalize_event_type(event.event_type) == "LOGIN_SUCCESS" and event.source_ip
+    }
+
+    # Detection rules per source IP
     for ip, count in ip_counts.items():
 
-        if count >= 3:
+        usernames = sorted(ip_usernames.get(ip, set()))
+        severity = "HIGH" if count >= 5 else "MEDIUM"
 
+        if count >= 3:
             alerts.append({
-                "alert": "Possible brute-force attack",
+                "alert": "Possible brute-force attack" if count >= 5 else "Repeated failed login attempts",
+                "category": "Brute Force" if count >= 5 else "Suspicious Activity",
+                "source_ip": ip,
+                "failed_attempts": count,
+                "severity": severity
+            })
+
+        if len(usernames) >= 3:
+            alerts.append({
+                "alert": "Multiple usernames targeted from one IP",
+                "category": "Password Spraying",
+                "source_ip": ip,
+                "failed_attempts": count,
+                "targeted_users": usernames,
+                "severity": "HIGH"
+            })
+
+        if count >= 3 and ip in success_ips:
+            alerts.append({
+                "alert": "Successful login after repeated failures",
+                "category": "Possible Compromise",
                 "source_ip": ip,
                 "failed_attempts": count,
                 "severity": "HIGH"
             })
+
+    severity_order = {"HIGH": 0, "MEDIUM": 1, "LOW": 2}
+    alerts.sort(key=lambda item: severity_order.get(item["severity"], 3))
 
     return alerts
 

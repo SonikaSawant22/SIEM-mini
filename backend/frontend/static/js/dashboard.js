@@ -206,7 +206,7 @@ function renderEvents(events) {
 
         table.innerHTML = `
             <tr>
-                <td colspan="5" class="empty-state">
+                <td colspan="6" class="empty-state">
                     No security events found
                 </td>
             </tr>
@@ -224,6 +224,7 @@ function renderEvents(events) {
 
             return `
                 <tr>
+                    <td>${escapeHTML(formatTime(event.timestamp))}</td>
                     <td>${escapeHTML(event.event_type || "-")}</td>
                     <td>${escapeHTML(event.username || "-")}</td>
                     <td>${escapeHTML(event.source_ip || "-")}</td>
@@ -263,24 +264,49 @@ function renderAlertCards(alerts) {
     }
 
     return alerts
-        .map(alert => `
-            <div class="alert-card">
-                <h3>
-                    🚨 ${escapeHTML(alert.alert || "Security Alert")}
-                </h3>
-                <div class="alert-details">
-                    <span>IP: ${escapeHTML(alert.source_ip || "-")}</span>
-                    <span>
-                        Attempts:
-                        ${escapeHTML(String(alert.failed_attempts || 0))}
-                    </span>
-                    <span>
-                        Severity:
-                        ${escapeHTML(alert.severity || "HIGH")}
-                    </span>
+        .map(alert => {
+
+            const severity =
+                String(alert.severity || "HIGH").toUpperCase();
+
+            const cardClass =
+                severity === "MEDIUM"
+                    ? "alert-card alert-medium"
+                    : "alert-card";
+
+            const badgeClass =
+                severity === "MEDIUM"
+                    ? "severity-badge severity-badge-medium"
+                    : "severity-badge severity-badge-high";
+
+            const usersText = alert.targeted_users
+                ? `<span>Users: ${escapeHTML(alert.targeted_users.join(", "))}</span>`
+                : "";
+
+            return `
+                <div class="${cardClass}">
+                    <h3>
+                        🚨 ${escapeHTML(alert.alert || "Security Alert")}
+                    </h3>
+                    <div class="alert-details">
+                        <span>
+                            Category:
+                            ${escapeHTML(alert.category || "Security")}
+                        </span>
+                        <span>IP: ${escapeHTML(alert.source_ip || "-")}</span>
+                        <span>
+                            Failed attempts:
+                            ${escapeHTML(String(alert.failed_attempts || 0))}
+                        </span>
+                        ${usersText}
+                        <span class="${badgeClass}">
+                            ${escapeHTML(severity)}
+                        </span>
+                    </div>
                 </div>
-            </div>
-        `)
+            `;
+
+        })
         .join("");
 }
 
@@ -303,7 +329,28 @@ function renderAlertsView(alerts) {
 // ALL SECURITY EVENTS VIEW
 // =====================================================
 
+function updateEventTypeFilter(events) {
+
+    const select = document.getElementById("eventTypeFilter");
+    const selected = select.value;
+
+    const types = Array.from(
+        new Set((events || []).map(e => String(e.event_type || "").toUpperCase()).filter(Boolean))
+    ).sort();
+
+    select.innerHTML =
+        `<option value="">All types</option>` +
+        types.map(type => `<option value="${escapeHTML(type)}">${escapeHTML(type)}</option>`).join("");
+
+    if (types.includes(selected)) {
+        select.value = selected;
+    }
+}
+
+
 function renderAllEvents(events) {
+
+    updateEventTypeFilter(events);
 
     const table = document.getElementById("allEventsTable");
 
@@ -358,7 +405,7 @@ function renderAllEvents(events) {
 
         table.innerHTML = `
             <tr>
-                <td colspan="7" class="empty-state">
+                <td colspan="8" class="empty-state">
                     No matching security events
                 </td>
             </tr>
@@ -383,6 +430,9 @@ function renderAllEvents(events) {
                     <td>${escapeHTML(event.message || "-")}</td>
                     <td class="${severityClass(severity)}">
                         ${escapeHTML(severity)}
+                    </td>
+                    <td>
+                        <button type="button" class="delete-btn" data-delete-id="${escapeHTML(event.id)}">Delete</button>
                     </td>
                 </tr>
             `;
@@ -695,6 +745,200 @@ function chartOptions() {
 
 
 // =====================================================
+// ADD / DELETE / EXPORT EVENTS
+// =====================================================
+
+async function addEventRequest(payload) {
+
+    const response = await fetch(`${API_URL}/events`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+    });
+
+    if (!response.ok) {
+        throw new Error("Failed to add event");
+    }
+
+    return response.json();
+}
+
+function setAddStatus(text) {
+    document.getElementById("addEventStatus").textContent = text;
+}
+
+async function handleAddEvent(event) {
+
+    event.preventDefault();
+
+    const payload = {
+        event_type: document.getElementById("newEventType").value.trim(),
+        username: document.getElementById("newEventUsername").value.trim() || null,
+        source_ip: document.getElementById("newEventIp").value.trim(),
+        message: document.getElementById("newEventMessage").value.trim(),
+        severity: document.getElementById("newEventSeverity").value
+    };
+
+    if (!payload.message) {
+        payload.message = `${payload.event_type} event from ${payload.source_ip}`;
+    }
+
+    try {
+
+        setAddStatus("Adding event...");
+        await addEventRequest(payload);
+        setAddStatus("✅ Event added.");
+        document.getElementById("newEventMessage").value = "";
+        await loadDashboard();
+
+    } catch (error) {
+        setAddStatus("❌ Could not add event. Check API connection.");
+    }
+}
+
+async function simulateBruteForce() {
+
+    const sourceIp =
+        document.getElementById("newEventIp").value.trim() || "203.0.113.77";
+
+    const usernames = ["admin", "root", "guest", "test", "admin"];
+
+    try {
+
+        setAddStatus("Simulating brute-force attack...");
+
+        for (let i = 0; i < usernames.length; i++) {
+
+            const ts = new Date(Date.now() - (usernames.length - i) * 2000).toISOString();
+
+            await addEventRequest({
+                event_type: "FAILED_LOGIN",
+                username: usernames[i],
+                source_ip: sourceIp,
+                message: `Failed SSH login attempt (${i + 1}/5)`,
+                severity: "HIGH",
+                timestamp: ts
+            });
+        }
+
+        document.getElementById("newEventIp").value = "";
+        setAddStatus(`✅ Simulated 5 failed logins from ${sourceIp}. Check Alerts tab.`);
+        await loadDashboard();
+
+    } catch (error) {
+        setAddStatus("❌ Simulation failed. Check API connection.");
+    }
+}
+
+async function deleteEventById(id) {
+
+    if (!window.confirm(`Delete event #${id}?`)) {
+        return;
+    }
+
+    const response = await fetch(`${API_URL}/events/${id}`, { method: "DELETE" });
+
+    if (!response.ok) {
+        window.alert("Could not delete event.");
+        return;
+    }
+
+    await loadDashboard();
+}
+
+async function clearAllEvents() {
+
+    if (!window.confirm("Delete ALL security events? This cannot be undone.")) {
+        return;
+    }
+
+    const response = await fetch(`${API_URL}/events`, { method: "DELETE" });
+
+    if (!response.ok) {
+        window.alert("Could not clear events.");
+        return;
+    }
+
+    await loadDashboard();
+}
+
+function filterEventsList(events) {
+
+    const search = document
+        .getElementById("eventSearch").value
+        .trim()
+        .toLowerCase();
+
+    const typeFilter = document.getElementById("eventTypeFilter").value;
+    const severityFilter = document.getElementById("eventSeverityFilter").value;
+
+    return (events || []).filter(event => {
+
+        const type = String(event.event_type || "").toUpperCase();
+        const severity = String(event.severity || "LOW").toUpperCase();
+
+        if (typeFilter && type !== typeFilter) {
+            return false;
+        }
+
+        if (severityFilter && severity !== severityFilter) {
+            return false;
+        }
+
+        if (search) {
+            const haystack = [
+                event.event_type,
+                event.username,
+                event.source_ip,
+                event.message,
+                event.severity
+            ].join(" ").toLowerCase();
+
+            if (!haystack.includes(search)) {
+                return false;
+            }
+        }
+
+        return true;
+    });
+}
+
+function exportEventsCsv() {
+
+    const rows = filterEventsList(currentEvents);
+
+    const header = ["ID", "Timestamp", "Type", "Username", "Source IP", "Message", "Severity"];
+
+    const escapeCsv = value => `"${String(value ?? "").replace(/"/g, '""')}"`;
+
+    const lines = [header.map(escapeCsv).join(",")];
+
+    rows.forEach(event => {
+        lines.push([
+            event.id,
+            formatTime(event.timestamp),
+            event.event_type,
+            event.username || "",
+            event.source_ip || "",
+            event.message || "",
+            event.severity || ""
+        ].map(escapeCsv).join(","));
+    });
+
+    const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `mini-siem-events-${new Date().toISOString().slice(0, 19).replace(/:/g, "-")}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+}
+
+
+// =====================================================
 // EVENT LISTENERS
 // =====================================================
 
@@ -707,6 +951,31 @@ document
         document.getElementById(id).addEventListener("input", () => {
             renderAllEvents(currentEvents);
         });
+    });
+
+document
+    .getElementById("addEventForm")
+    .addEventListener("submit", handleAddEvent);
+
+document
+    .getElementById("simulateBtn")
+    .addEventListener("click", simulateBruteForce);
+
+document
+    .getElementById("exportCsvBtn")
+    .addEventListener("click", exportEventsCsv);
+
+document
+    .getElementById("clearEventsBtn")
+    .addEventListener("click", clearAllEvents);
+
+document
+    .getElementById("allEventsTable")
+    .addEventListener("click", event => {
+        const btn = event.target.closest("[data-delete-id]");
+        if (btn) {
+            deleteEventById(btn.dataset.deleteId);
+        }
     });
 
 

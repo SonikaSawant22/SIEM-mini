@@ -217,6 +217,7 @@
                             <thead>
 
                                 <tr>
+                                    <th>Time</th>
                                     <th>Type</th>
                                     <th>Username</th>
                                     <th>Source IP</th>
@@ -229,7 +230,7 @@
                             <tbody id="eventsTable">
 
                                 <tr>
-                                    <td colspan="5" class="loading">
+                                    <td colspan="6" class="loading">
                                         Loading events...
                                     </td>
                                 </tr>
@@ -291,7 +292,7 @@
                 <div class="panel-header">
                     <div>
                         <h2>Security Alerts</h2>
-                        <p>Brute-force and other detected threats (3+ failed logins from one IP)</p>
+                        <p>3–4 failures: warning · 5+ failures: brute force · 3+ usernames: spraying · Login after failures: compromise</p>
                     </div>
                     <span id="alertsViewStatus" class="badge">Live</span>
                 </div>
@@ -308,6 +309,45 @@
         <!-- ================= SECURITY EVENTS VIEW ================= -->
         <section id="view-events" class="view">
 
+            <div class="panel" style="margin-bottom:25px;">
+
+                <div class="panel-header">
+                    <div>
+                        <h2>Add Security Event</h2>
+                        <p>Simulate events directly from the UI (useful when testing without Kali)</p>
+                    </div>
+                    <button type="button" id="simulateBtn">⚡ Simulate Brute Force</button>
+                </div>
+
+                <form id="addEventForm" class="event-form">
+
+                    <input id="newEventType" list="eventTypeOptions" placeholder="Event type (e.g. FAILED_LOGIN)" required>
+                    <datalist id="eventTypeOptions">
+                        <option value="FAILED_LOGIN"></option>
+                        <option value="LOGIN_SUCCESS"></option>
+                        <option value="PORT_SCAN"></option>
+                        <option value="MALWARE_DETECTED"></option>
+                        <option value="SUSPICIOUS_ACTIVITY"></option>
+                    </datalist>
+
+                    <input id="newEventUsername" type="text" placeholder="Username (e.g. admin)">
+                    <input id="newEventIp" type="text" placeholder="Source IP (e.g. 203.0.113.10)" required>
+                    <input id="newEventMessage" type="text" placeholder="Message (e.g. Failed SSH login attempt)">
+
+                    <select id="newEventSeverity">
+                        <option value="LOW">LOW</option>
+                        <option value="MEDIUM">MEDIUM</option>
+                        <option value="HIGH" selected>HIGH</option>
+                    </select>
+
+                    <button type="submit">+ Add Event</button>
+
+                </form>
+
+                <div id="addEventStatus" class="form-status"></div>
+
+            </div>
+
             <div class="panel">
 
                 <div class="panel-header">
@@ -315,7 +355,10 @@
                         <h2>Security Events</h2>
                         <p>All recorded events <span id="eventsTotalLabel"></span></p>
                     </div>
-                    <span id="eventsViewStatus" class="badge">Live</span>
+                    <div class="header-actions">
+                        <button type="button" class="secondary-btn" id="exportCsvBtn">⬇ Export CSV</button>
+                        <button type="button" class="danger-btn" id="clearEventsBtn">Clear All</button>
+                    </div>
                 </div>
 
                 <div class="filters">
@@ -347,6 +390,7 @@
                                 <th>Source IP</th>
                                 <th>Message</th>
                                 <th>Severity</th>
+                                <th>Action</th>
                             </tr>
 
                         </thead>
@@ -354,7 +398,7 @@
                         <tbody id="allEventsTable">
 
                             <tr>
-                                <td colspan="7" class="loading">Loading events...</td>
+                                <td colspan="8" class="loading">Loading events...</td>
                             </tr>
 
                         </tbody>
