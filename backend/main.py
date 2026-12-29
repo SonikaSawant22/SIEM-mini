@@ -64,7 +64,8 @@ def dashboard_ui():
 
     return FileResponse(
         path=str(dashboard_file),
-        media_type="text/html"
+        media_type="text/html",
+        headers={"Cache-Control": "no-cache"}
     )
 
 
