@@ -6,7 +6,8 @@
 
     <title>Mini SIEM Dashboard</title>
 
-    <!-- IMPORTANT -->
+    <link rel="icon" href="data:,">
+
     <link rel="stylesheet" href="/static/css/style.css">
 </head>
 
@@ -26,22 +27,22 @@
 
         <nav>
 
-            <a href="#" class="active">
+            <a href="#dashboard" data-view="dashboard" class="active">
                 📊
                 <span>Dashboard</span>
             </a>
 
-            <a href="#">
+            <a href="#alerts" data-view="alerts">
                 🚨
                 <span>Alerts</span>
             </a>
 
-            <a href="#">
+            <a href="#events" data-view="events">
                 📋
                 <span>Security Events</span>
             </a>
 
-            <a href="#">
+            <a href="#network" data-view="network">
                 🌐
                 <span>Network Activity</span>
             </a>
@@ -67,8 +68,8 @@
         <header class="topbar">
 
             <div>
-                <h1>Security Dashboard</h1>
-                <p>Real-time security monitoring</p>
+                <h1 id="pageTitle">Security Dashboard</h1>
+                <p id="pageSubtitle">Real-time security monitoring</p>
             </div>
 
             <button id="refreshBtn">
@@ -78,60 +79,225 @@
         </header>
 
 
-        <!-- STAT CARDS -->
-        <section class="stats">
+        <!-- ================= DASHBOARD VIEW ================= -->
+        <section id="view-dashboard" class="view active">
 
-            <div class="stat-card">
+            <!-- STAT CARDS -->
+            <section class="stats">
 
-                <div class="stat-icon blue">
-                    📊
+                <div class="stat-card">
+
+                    <div class="stat-icon blue">
+                        📊
+                    </div>
+
+                    <div>
+                        <p>Total Events</p>
+                        <h2 id="totalEvents">-</h2>
+                    </div>
+
                 </div>
 
-                <div>
-                    <p>Total Events</p>
-                    <h2 id="totalEvents">-</h2>
+
+                <div class="stat-card">
+
+                    <div class="stat-icon red">
+                        🔴
+                    </div>
+
+                    <div>
+                        <p>High Severity</p>
+                        <h2 id="highSeverity">-</h2>
+                    </div>
+
                 </div>
 
-            </div>
 
+                <div class="stat-card">
 
-            <div class="stat-card">
+                    <div class="stat-icon orange">
+                        🔐
+                    </div>
 
-                <div class="stat-icon red">
-                    🔴
+                    <div>
+                        <p>Failed Logins</p>
+                        <h2 id="failedLogins">-</h2>
+                    </div>
+
                 </div>
 
-                <div>
-                    <p>High Severity</p>
-                    <h2 id="highSeverity">-</h2>
+
+                <div class="stat-card">
+
+                    <div class="stat-icon red">
+                        🚨
+                    </div>
+
+                    <div>
+                        <p>Active Alerts</p>
+                        <h2 id="activeAlerts">-</h2>
+                    </div>
+
                 </div>
 
-            </div>
+            </section>
 
 
-            <div class="stat-card">
+            <!-- CHARTS -->
+            <section class="dashboard-grid">
 
-                <div class="stat-icon orange">
-                    🔐
+                <!-- SOURCE IP -->
+                <div class="panel">
+
+                    <div class="panel-header">
+
+                        <div>
+                            <h2>Security Events by Source IP</h2>
+                            <p>Number of events received from each IP</p>
+                        </div>
+
+                        <span class="badge">
+                            Live
+                        </span>
+
+                    </div>
+
+                    <div class="chart-container">
+                        <canvas id="sourceIPChart"></canvas>
+                    </div>
+
                 </div>
 
-                <div>
-                    <p>Failed Logins</p>
-                    <h2 id="failedLogins">-</h2>
+
+                <!-- SEVERITY -->
+                <div class="panel">
+
+                    <div class="panel-header">
+
+                        <div>
+                            <h2>Severity Distribution</h2>
+                            <p>Current event severity</p>
+                        </div>
+
+                    </div>
+
+                    <div class="chart-container severity-chart">
+                        <canvas id="severityChart"></canvas>
+                    </div>
+
                 </div>
 
-            </div>
+            </section>
 
 
-            <div class="stat-card">
+            <!-- BOTTOM GRID -->
+            <section class="bottom-grid">
 
-                <div class="stat-icon red">
-                    🚨
+                <!-- RECENT EVENTS -->
+                <div class="panel">
+
+                    <div class="panel-header">
+
+                        <div>
+                            <h2>Recent Security Events</h2>
+                            <p>Latest security events detected</p>
+                        </div>
+
+                        <span id="eventsStatus" class="badge">
+                            Connecting...
+                        </span>
+
+                    </div>
+
+
+                    <div class="table-container">
+
+                        <table>
+
+                            <thead>
+
+                                <tr>
+                                    <th>Type</th>
+                                    <th>Username</th>
+                                    <th>Source IP</th>
+                                    <th>Message</th>
+                                    <th>Severity</th>
+                                </tr>
+
+                            </thead>
+
+                            <tbody id="eventsTable">
+
+                                <tr>
+                                    <td colspan="5" class="loading">
+                                        Loading events...
+                                    </td>
+                                </tr>
+
+                            </tbody>
+
+                        </table>
+
+                    </div>
+
                 </div>
 
+
+                <!-- ALERTS -->
+                <div class="panel">
+
+                    <div class="panel-header">
+
+                        <div>
+                            <h2>Security Alerts</h2>
+                            <p>Potential threats detected</p>
+                        </div>
+
+                        <span class="badge">
+                            Live
+                        </span>
+
+                    </div>
+
+
+                    <div id="alertsContainer">
+
+                        <div class="empty-state">
+                            Loading alerts...
+                        </div>
+
+                    </div>
+
+                </div>
+
+            </section>
+
+        </section>
+
+
+        <!-- ================= ALERTS VIEW ================= -->
+        <section id="view-alerts" class="view">
+
+            <div class="stat-card inline-stat">
+                <div class="stat-icon red">🚨</div>
                 <div>
                     <p>Active Alerts</p>
-                    <h2 id="activeAlerts">-</h2>
+                    <h2 id="alertsTotal">-</h2>
+                </div>
+            </div>
+
+            <div class="panel">
+
+                <div class="panel-header">
+                    <div>
+                        <h2>Security Alerts</h2>
+                        <p>Brute-force and other detected threats (3+ failed logins from one IP)</p>
+                    </div>
+                    <span id="alertsViewStatus" class="badge">Live</span>
+                </div>
+
+                <div id="alertsViewContainer">
+                    <div class="empty-state">Loading alerts...</div>
                 </div>
 
             </div>
@@ -139,72 +305,33 @@
         </section>
 
 
-        <!-- CHARTS -->
-        <section class="dashboard-grid">
+        <!-- ================= SECURITY EVENTS VIEW ================= -->
+        <section id="view-events" class="view">
 
-            <!-- SOURCE IP -->
             <div class="panel">
 
                 <div class="panel-header">
-
                     <div>
-                        <h2>Security Events by Source IP</h2>
-                        <p>Number of events received from each IP</p>
+                        <h2>Security Events</h2>
+                        <p>All recorded events <span id="eventsTotalLabel"></span></p>
                     </div>
-
-                    <span class="badge">
-                        Live
-                    </span>
-
+                    <span id="eventsViewStatus" class="badge">Live</span>
                 </div>
 
-                <div class="chart-container">
-                    <canvas id="sourceIPChart"></canvas>
+                <div class="filters">
+                    <input id="eventSearch" type="text" placeholder="Search username, IP, message...">
+                    <select id="eventTypeFilter">
+                        <option value="">All types</option>
+                        <option value="FAILED_LOGIN">FAILED_LOGIN</option>
+                        <option value="LOGIN_SUCCESS">LOGIN_SUCCESS</option>
+                    </select>
+                    <select id="eventSeverityFilter">
+                        <option value="">All severities</option>
+                        <option value="HIGH">HIGH</option>
+                        <option value="MEDIUM">MEDIUM</option>
+                        <option value="LOW">LOW</option>
+                    </select>
                 </div>
-
-            </div>
-
-
-            <!-- SEVERITY -->
-            <div class="panel">
-
-                <div class="panel-header">
-
-                    <div>
-                        <h2>Severity Distribution</h2>
-                        <p>Current event severity</p>
-                    </div>
-
-                </div>
-
-                <div class="chart-container severity-chart">
-                    <canvas id="severityChart"></canvas>
-                </div>
-
-            </div>
-
-        </section>
-
-
-        <!-- BOTTOM GRID -->
-        <section class="bottom-grid">
-
-            <!-- RECENT EVENTS -->
-            <div class="panel">
-
-                <div class="panel-header">
-
-                    <div>
-                        <h2>Recent Security Events</h2>
-                        <p>Latest security events detected</p>
-                    </div>
-
-                    <span id="eventsStatus" class="badge">
-                        Connecting...
-                    </span>
-
-                </div>
-
 
                 <div class="table-container">
 
@@ -213,6 +340,8 @@
                         <thead>
 
                             <tr>
+                                <th>ID</th>
+                                <th>Time</th>
                                 <th>Type</th>
                                 <th>Username</th>
                                 <th>Source IP</th>
@@ -222,12 +351,10 @@
 
                         </thead>
 
-                        <tbody id="eventsTable">
+                        <tbody id="allEventsTable">
 
                             <tr>
-                                <td colspan="5" class="loading">
-                                    Loading events...
-                                </td>
+                                <td colspan="7" class="loading">Loading events...</td>
                             </tr>
 
                         </tbody>
@@ -238,29 +365,101 @@
 
             </div>
 
+        </section>
 
-            <!-- ALERTS -->
+
+        <!-- ================= NETWORK ACTIVITY VIEW ================= -->
+        <section id="view-network" class="view">
+
+            <div class="stats">
+
+                <div class="stat-card">
+                    <div class="stat-icon blue">🌐</div>
+                    <div>
+                        <p>Unique Source IPs</p>
+                        <h2 id="networkIPs">-</h2>
+                    </div>
+                </div>
+
+                <div class="stat-card">
+                    <div class="stat-icon orange">🔐</div>
+                    <div>
+                        <p>Failed Logins</p>
+                        <h2 id="networkFailed">-</h2>
+                    </div>
+                </div>
+
+                <div class="stat-card">
+                    <div class="stat-icon green">✅</div>
+                    <div>
+                        <p>Successful Logins</p>
+                        <h2 id="networkSuccess">-</h2>
+                    </div>
+                </div>
+
+                <div class="stat-card">
+                    <div class="stat-icon red">🔴</div>
+                    <div>
+                        <p>High Severity Events</p>
+                        <h2 id="networkHigh">-</h2>
+                    </div>
+                </div>
+
+            </div>
+
+            <div class="panel" style="margin-bottom:25px;">
+
+                <div class="panel-header">
+                    <div>
+                        <h2>Events by Source IP</h2>
+                        <p>Top source addresses by event volume</p>
+                    </div>
+                    <span class="badge">Live</span>
+                </div>
+
+                <div class="chart-container">
+                    <canvas id="networkChart"></canvas>
+                </div>
+
+            </div>
+
             <div class="panel">
 
                 <div class="panel-header">
-
                     <div>
-                        <h2>Security Alerts</h2>
-                        <p>Potential threats detected</p>
+                        <h2>Network Activity</h2>
+                        <p>Activity summary per source IP</p>
                     </div>
-
-                    <span class="badge">
-                        Live
-                    </span>
-
+                    <span id="networkStatus" class="badge">Live</span>
                 </div>
 
+                <div class="table-container">
 
-                <div id="alertsContainer">
+                    <table>
 
-                    <div class="empty-state">
-                        Loading alerts...
-                    </div>
+                        <thead>
+
+                            <tr>
+                                <th>Source IP</th>
+                                <th>Total Events</th>
+                                <th>Failed Logins</th>
+                                <th>Successful Logins</th>
+                                <th>High Severity</th>
+                                <th>Event Types</th>
+                                <th>Last Seen</th>
+                            </tr>
+
+                        </thead>
+
+                        <tbody id="networkTable">
+
+                            <tr>
+                                <td colspan="7" class="loading">Loading network activity...</td>
+                            </tr>
+
+                        </tbody>
+
+                    </table>
 
                 </div>
 
@@ -283,7 +482,6 @@
     <!-- CHART.JS -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 
-    <!-- YOUR JAVASCRIPT -->
     <script src="/static/js/dashboard.js"></script>
 
 </body>

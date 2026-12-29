@@ -474,6 +474,55 @@ tr:hover {
 
 
 /* =========================
+   VIEWS & FILTERS
+========================= */
+
+.view {
+    display: none;
+}
+
+.view.active {
+    display: block;
+}
+
+.inline-stat {
+    max-width: 260px;
+    margin-bottom: 25px;
+    flex-direction: row;
+    align-items: center;
+}
+
+.filters {
+    display: flex;
+    gap: 12px;
+    padding: 16px 22px;
+    border-bottom: 1px solid #1f2937;
+    flex-wrap: wrap;
+}
+
+.filters input,
+.filters select {
+    background: #0f172a;
+    border: 1px solid #26344a;
+    color: #e5e7eb;
+    padding: 10px 12px;
+    border-radius: 8px;
+    font-size: 13px;
+    outline: none;
+}
+
+.filters input {
+    flex: 1;
+    min-width: 200px;
+}
+
+.filters input:focus,
+.filters select:focus {
+    border-color: #60a5fa;
+}
+
+
+/* =========================
    FOOTER
 ========================= */
 

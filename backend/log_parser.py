@@ -205,7 +205,7 @@ def parse_ssh_line(line):
         r"\s+for\s+"
         r"(\S+)"
         r"\s+from\s+"
-        r"([\d.]+)",
+        r"(\S+)",
 
         line,
 
@@ -252,10 +252,13 @@ def parse_ssh_line(line):
 
         source_ip = accepted_match.group(3)
 
+        if source_ip == "::1":
+
+            return None
 
         return {
 
-            "event_type": "login_success",
+            "event_type": "LOGIN_SUCCESS",
 
             "username": username,
 
@@ -265,7 +268,7 @@ def parse_ssh_line(line):
                 f"Successful SSH login for "
                 f"{username} from {source_ip}",
 
-            "severity": "low",
+            "severity": "LOW",
 
             "timestamp": time.strftime(
                 "%Y-%m-%dT%H:%M:%S"
@@ -283,7 +286,7 @@ def parse_ssh_line(line):
         r"(?:invalid\s+user\s+)?"
         r"(\S+)"
         r"\s+from\s+"
-        r"([\d.]+)",
+        r"(\S+)",
 
         line,
 
@@ -297,10 +300,13 @@ def parse_ssh_line(line):
 
         source_ip = failed_match.group(2)
 
+        if source_ip == "::1":
+
+            return None
 
         return {
 
-            "event_type": "login_failed",
+            "event_type": "FAILED_LOGIN",
 
             "username": username,
 
@@ -310,7 +316,7 @@ def parse_ssh_line(line):
                 f"Failed SSH login for "
                 f"{username} from {source_ip}",
 
-            "severity": "high",
+            "severity": "HIGH",
 
             "timestamp": time.strftime(
                 "%Y-%m-%dT%H:%M:%S"
