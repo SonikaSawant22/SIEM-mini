@@ -1,4 +1,4 @@
-```python
+
 from fastapi import FastAPI, Depends
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
@@ -283,4 +283,3 @@ def dashboard():
             "ui": "/ui"
         }
     }
-```
