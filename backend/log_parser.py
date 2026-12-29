@@ -1,3 +1,4 @@
+import os
 import subprocess
 import requests
 import re
@@ -15,7 +16,10 @@ import hashlib
 # CONFIGURATION
 # ============================================================
 
-API_URL = "http://127.0.0.1:8000/events"
+API_URL = os.environ.get(
+    "SIEM_API_URL",
+    "https://mini-siem-5sgh.onrender.com/events"
+)
 
 KALI_USER = "sonika"
 KALI_IP = "192.168.64.2"
@@ -357,7 +361,7 @@ def send_event(event):
 
             json=event,
 
-            timeout=5
+            timeout=60
         )
 
 
@@ -469,26 +473,23 @@ def process_logs():
 
 
         # ----------------------------------------------------
-        # Mark as processed
-        # ----------------------------------------------------
-
-        processed_events.add(event_id)
-
-
-        # ----------------------------------------------------
         # Ignore irrelevant logs
         # ----------------------------------------------------
 
         if event is None:
 
+            processed_events.add(event_id)
+
             continue
 
 
         # ----------------------------------------------------
-        # Send event
+        # Send event (retry on next poll if delivery fails)
         # ----------------------------------------------------
 
-        send_event(event)
+        if send_event(event):
+
+            processed_events.add(event_id)
 
 
 # ============================================================
